@@ -1,0 +1,30 @@
+:root { --navy:#1f3864; --bg:#f4f6fa; --line:#dde2ec; --red:#c00000; --amber:#7f6000; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: Arial, Helvetica, sans-serif; background:var(--bg); color:#1b2433; }
+main { max-width:1400px; margin:0 auto; padding:28px 20px 60px; }
+h1 { margin:0 0 4px; color:var(--navy); font-size:26px; }
+.sub { color:#5b667a; margin:0 0 22px; font-size:14px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:18px; }
+.drop { border:2px dashed #aab4c8; border-radius:10px; padding:28px; text-align:center; cursor:pointer; background:#fafbfd; }
+.drop.on { border-color:var(--navy); background:#eef2fa; }
+.drop small { color:#6b768a; display:block; margin-top:6px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+button { background:var(--navy); color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:14px; cursor:pointer; }
+button.alt { background:#fff; color:var(--navy); border:1px solid var(--navy); }
+button:disabled { opacity:.5; cursor:not-allowed; }
+select { padding:9px; border:1px solid var(--line); border-radius:8px; font-size:14px; }
+.err { background:#fdecec; color:var(--red); border:1px solid #f3b9b9; padding:10px 14px; border-radius:8px; margin-top:12px; }
+.warn { background:#fff7df; color:var(--amber); border:1px solid #efdca0; padding:10px 14px; border-radius:8px; margin-top:12px; font-size:13px; max-height:120px; overflow:auto; }
+.tw { overflow:auto; max-height:560px; border:1px solid var(--line); border-radius:8px; }
+table { border-collapse:collapse; width:100%; font-size:12px; white-space:nowrap; }
+th { position:sticky; top:0; background:var(--navy); color:#fff; padding:8px; text-align:left; z-index:1; }
+td { padding:6px 8px; border-bottom:1px solid #eef0f5; }
+td.n { text-align:right; font-variant-numeric: tabular-nums; }
+tr.first td { border-top:2px solid var(--navy); }
+.cf { color:var(--red); font-weight:bold; }
+.ua { color:var(--amber); font-weight:bold; }
+h2 { font-size:16px; color:var(--navy); margin:0 0 12px; }
+.ok { background:#e8f6ec; color:#1e6b34; border:1px solid #b7e0c1; padding:10px 14px; border-radius:8px; margin-top:12px; font-size:14px; }
+.txt { padding:9px; border:1px solid var(--line); border-radius:8px; font-size:14px; min-width:260px; }
+a { color:var(--navy); }
+button.danger { background:#fff; color:var(--red); border:1px solid var(--red); }
