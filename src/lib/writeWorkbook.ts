@@ -22,29 +22,32 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
   const D = "dd-mm-yyyy";
   const M = "#,##0.00";
   const cols: { header: string; width: number; fmt?: string }[] = [
-    { header: "Customer Account No.", width: 20 },
-    { header: "Customer Name", width: 28 },
-    { header: "Posting Date(debit)", width: 15, fmt: D },
-    { header: "Documnet No.", width: 14 },
-    { header: "Documnet Type", width: 16 },
-    { header: "BASE LINE DATE", width: 15, fmt: D },
-    { header: "PRODUCT", width: 15 },
-    { header: "REMARK 2", width: 18 },
-    { header: "REMARK", width: 20 },
-    { header: "Payment Terms", width: 13 },
-    { header: "Overdue date", width: 14, fmt: D },
-    { header: "Debit Amount", width: 16, fmt: M },
-    { header: "Unadjusted Debit", width: 17 },
-    { header: "Posting Date (Credit)", width: 15, fmt: D },
-    { header: "Documnet No.", width: 14 },
-    { header: "Documnet Type", width: 22 },
-    { header: "Reference Date", width: 15, fmt: D },
-    { header: "BASE LINE DATE", width: 15, fmt: D },
-    { header: "Credit Amount", width: 16, fmt: M },
-    { header: "Unadjusted Credit", width: 18 },
-    { header: "Knock off Amt", width: 16, fmt: M },
-    { header: "Source", width: 14 },
+    { header: "Customer Account No.", width: 20 }, // 1
+    { header: "Customer Name", width: 28 }, // 2
+    { header: "Posting Date(debit)", width: 15, fmt: D }, // 3
+    { header: "Documnet No.", width: 14 }, // 4
+    { header: "Documnet Type", width: 16 }, // 5
+    { header: "BASE LINE DATE", width: 15, fmt: D }, // 6
+    { header: "PRODUCT", width: 15 }, // 7
+    { header: "REMARK 2", width: 18 }, // 8
+    { header: "REMARK", width: 20 }, // 9
+    { header: "Payment Terms", width: 13 }, // 10
+    { header: "Overdue date", width: 14, fmt: D }, // 11
+    { header: "Debit Amount", width: 16, fmt: M }, // 12
+    { header: "Unadjusted Debit", width: 17 }, // 13
+    { header: "Posting Date (Credit)", width: 15, fmt: D }, // 14
+    { header: "Documnet No.", width: 14 }, // 15
+    { header: "Documnet Type", width: 22 }, // 16
+    { header: "Reference Date", width: 15, fmt: D }, // 17
+    { header: "BASE LINE DATE", width: 15, fmt: D }, // 18
+    { header: "Sale return invoice reference", width: 20 }, // 19 (new, between BASE LINE DATE and Credit Amount)
+    { header: "Credit Amount", width: 16, fmt: M }, // 20
+    { header: "Unadjusted Credit", width: 18 }, // 21
+    { header: "Knock off Amt", width: 16, fmt: M }, // 22
+    { header: "Source", width: 14 }, // 23
   ];
+  const COL_DEBIT_FLAG = 13;
+  const COL_CREDIT_FLAG = 21;
   ws.columns = cols.map((c) => ({ width: c.width }));
   styleHeader(ws.addRow(cols.map((c) => c.header)));
 
@@ -69,6 +72,7 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       r.creditDocType || null,
       asDate(r.creditRefDate),
       asDate(r.creditBaseLine),
+      asNumOrText(r.saleReturnRef),
       r.creditAmount,
       r.creditFlag,
       r.knockOff,
@@ -80,11 +84,11 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       if (f) cell.numFmt = f;
       if (r.customerNo !== prevCust) cell.border = { top: { style: "medium", color: { argb: NAVY } } };
     });
-    if (r.debitFlag) row.getCell(13).font = { name: FONT, size: 10, bold: true, color: { argb: "FFC00000" } };
-    if (r.creditFlag) row.getCell(20).font = { name: FONT, size: 10, bold: true, color: { argb: "FF7F6000" } };
+    if (r.debitFlag) row.getCell(COL_DEBIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FFC00000" } };
+    if (r.creditFlag) row.getCell(COL_CREDIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FF7F6000" } };
     prevCust = r.customerNo;
   }
-  ws.autoFilter = { from: "A1", to: "V1" };
+  ws.autoFilter = { from: "A1", to: "W1" };
 
   const sm = wb.addWorksheet("Summary", { views: [{ state: "frozen", ySplit: 1 }] });
   const sh = ["Customer Account No.", "Customer Name", "Opening Debit", "Opening Credit", "Total Debit", "Total Credit", "Knocked Off", "Unadjusted Debit", "Unadjusted Credit"];

@@ -22,6 +22,13 @@ const ALIASES: Record<string, keyof RawRow> = {
   creditamount: "credit",
   forsorting: "sort",
   date: "postingDate",
+  // new column: "Sale return invoice reference" (a few spelling variants tolerated)
+  salereturninvoicereference: "saleReturnRef",
+  salesreturninvoicereference: "saleReturnRef",
+  salereturninvoiceref: "saleReturnRef",
+  salesreturninvoiceref: "saleReturnRef",
+  saleinvoicereturnreference: "saleReturnRef",
+  salesinvoicereturnreference: "saleReturnRef",
 };
 
 const REQUIRED: (keyof RawRow)[] = [
@@ -68,20 +75,47 @@ export async function parseWorkbook(
 ): Promise<{ rows: RawRow[]; warnings: string[] }> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(data as ArrayBuffer);
-  const ws = wb.worksheets[0];
-  if (!ws) throw new Error("The workbook has no sheets.");
+  if (!wb.worksheets.length) throw new Error("The workbook has no sheets.");
 
-  const colMap: Partial<Record<keyof RawRow, number>> = {};
-  ws.getRow(1).eachCell((cell, col) => {
-    const f = ALIASES[norm(unwrap(cell.value))];
-    if (f && colMap[f] === undefined) colMap[f] = col;
-  });
-  const missing = REQUIRED.filter((f) => colMap[f] === undefined);
-  if (missing.length)
+  const mapHeaders = (sheet: ExcelJS.Worksheet) => {
+    const m: Partial<Record<keyof RawRow, number>> = {};
+    sheet.getRow(1).eachCell((cell, col) => {
+      const f = ALIASES[norm(unwrap(cell.value))];
+      if (f && m[f] === undefined) m[f] = col;
+    });
+    // fallback: any header that looks like "sale(s) return ... invoice/ref" (e.g. "Sale Return Inv. Ref.")
+    if (m.saleReturnRef === undefined) {
+      sheet.getRow(1).eachCell((cell, col) => {
+        const h = norm(unwrap(cell.value));
+        if (m.saleReturnRef === undefined && h.includes("return") && (h.includes("ref") || h.includes("inv")))
+          m.saleReturnRef = col;
+      });
+    }
+    return m;
+  };
+
+  // Use the first sheet that has all required columns, preferring one that also has the
+  // "Sale return invoice reference" column (the data may not be on the first tab).
+  let ws: ExcelJS.Worksheet | undefined;
+  let colMap: Partial<Record<keyof RawRow, number>> = {};
+  for (const sheet of wb.worksheets) {
+    const m = mapHeaders(sheet);
+    if (REQUIRED.some((f) => m[f] === undefined)) continue;
+    if (!ws || (colMap.saleReturnRef === undefined && m.saleReturnRef !== undefined)) {
+      ws = sheet;
+      colMap = m;
+    }
+    if (colMap.saleReturnRef !== undefined) break;
+  }
+  if (!ws) {
+    const first = wb.worksheets[0];
+    const m = mapHeaders(first);
+    const missing = REQUIRED.filter((f) => m[f] === undefined);
     throw new Error(
-      `Missing required column(s) in first sheet: ${missing.join(", ")}. ` +
+      `Missing required column(s) in sheet "${first.name}": ${missing.join(", ")}. ` +
         `Expected headers like "Customer Account No.", "Overdue date", "Debit Amount", "Credit Amount", "FOR SORTING".`
     );
+  }
 
   const get = (r: ExcelJS.Row, f: keyof RawRow) =>
     colMap[f] === undefined ? null : unwrap(r.getCell(colMap[f]!).value);
@@ -90,6 +124,8 @@ export async function parseWorkbook(
   const warnings: string[] = [];
   if (colMap.postingDate === undefined)
     warnings.push('Column "Date" not found; Posting Date columns will be empty.');
+  if (colMap.saleReturnRef === undefined)
+    warnings.push('Column "Sale return invoice reference" not found; sales return credits follow the normal rule only.');
   ws.eachRow({ includeEmpty: false }, (r, rowNo) => {
     if (rowNo === 1) return;
     const cust = toText(get(r, "customerNo"));
@@ -120,6 +156,7 @@ export async function parseWorkbook(
       debit,
       credit,
       sort,
+      saleReturnRef: toText(get(r, "saleReturnRef")),
       isOB: norm(get(r, "docType")) === "openingbalance",
     });
   });

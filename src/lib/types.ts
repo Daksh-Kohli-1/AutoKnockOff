@@ -17,6 +17,7 @@ export interface RawRow {
   debit: number;
   credit: number;
   sort: number | null;
+  saleReturnRef?: string; // "Sale return invoice reference": invoice Document No. a Credit Note Sales Return belongs to
   isOB?: boolean; // Document Type "Opening Balance" row from the uploaded file
   source?: Source; // "opening" = brought forward from a saved batch
 }
@@ -38,6 +39,7 @@ export interface OutRow {
   creditPostingDate: string | null;
   creditDocNo: string;
   creditDocType: string;
+  saleReturnRef: string; // sale return invoice reference of the credit (blank if none)
   creditRefDate: string | null;
   creditBaseLine: string | null;
   creditAmount: number | null;

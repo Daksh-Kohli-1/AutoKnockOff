@@ -5,16 +5,32 @@ const money = (c: number) => c / 100;
 const key = (d: string | null) => d ?? "9999-12-31";
 const isOpening = (r: RawRow) => r.source === "opening" || !!r.isOB; // saved carry-forward or file opening balance
 
+const normText = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Credit documents that must first be adjusted against their own invoice. */
+const isSalesReturn = (r: RawRow) => normText(r.docType) === "creditnotesalesreturn";
+/** Comparable form of an invoice number / reference (text compare; "123.0" == "123"). */
+/** Reference shown in the output for a credit: only Credit Note Sales Return carries one. */
+const shownRef = (r: RawRow) => (isSalesReturn(r) ? String(r.saleReturnRef ?? "").trim() : "");
+const refKey = (s: unknown) => String(s ?? "").trim().replace(/\.0+$/, "").toLowerCase();
+
 /**
  * Knock-off rules (per customer):
  *  - Items = saved opening balance (if any) + newly uploaded rows.
  *  - FOR SORTING = 1  -> debit items; an Opening Balance debit goes first, then Overdue date
  *  - FOR SORTING 0 (Opening Balance credit), 2, 3, 4.. -> credit items ordered by FOR SORTING, then Overdue date
  *  - A row whose amount sits in the other column than its FOR SORTING implies is treated by its amount (with a warning)
- *  - Credits are applied to debits in that order. A credit larger than the debit balance
+ *  - SALES RETURN RULE: a credit of Document Type "Credit Note Sales Return" that carries a
+ *    "Sale return invoice reference" is adjusted ONLY by invoice number first: FOR SORTING and overdue date
+ *    are NOT used for it. It is applied to every debit line (same customer) whose Document No. equals the
+ *    reference. The same invoice number can appear on several lines (one per product); those lines are used
+ *    in file order (saved carry-forward first, then input row order), and so are the returns themselves.
+ *    The reference is written in the output column "Sale return invoice reference" on every row of that credit.
+ *    Only what is left of the credit after all its invoice lines are cleared goes on to the normal rule below.
+ *    Invoice lines are reserved for their return before any other credit is applied.
+ *  - Normal rule: credits are applied to debits in order. A credit larger than the debit balance
  *    spills to the next debit; a debit not fully covered keeps its balance as "Unadjusted Debit".
  *  - Whatever remains open (unadjusted debits, unadjusted credits) is returned in `carry`
- *    so it can be saved as the next run's opening balance.
+ *    so it can be saved as the next run's opening balance (the reference travels with the credit).
  */
 export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffResult {
   const warnings: string[] = [];
@@ -67,13 +83,49 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
     );
 
     const credLeft = credits.map((c) => cents(c.credit));
-    const credShown = credits.map(() => false);
-    let ci = 0;
+    const emitted: { row: OutRow; ci: number; take: number }[] = []; // every knock-off row of this customer
+    const debLeft = debits.map((d) => cents(d.debit));
     let knocked = 0;
     let carried = 0;
     const carryDebits: RawRow[] = [];
     const lab = (r: RawRow) =>
       r.source === "opening" ? ("Opening B/F" as const) : r.isOB ? ("Opening Balance" as const) : ("Current" as const);
+
+    // ---- Phase 1: sales return credits -> their own invoice lines (by Document No.), file order, no sort/date ----
+    const fileOrder = (x: RawRow, y: RawRow) =>
+      Number(x.source !== "opening") - Number(y.source !== "opening") || x.rowNo - y.rowNo;
+    const debitsByDoc = new Map<string, number[]>(); // doc no -> debit indexes
+    debits.forEach((d, i) => {
+      const k = refKey(d.docNo);
+      if (!k) return;
+      if (!debitsByDoc.has(k)) debitsByDoc.set(k, []);
+      debitsByDoc.get(k)!.push(i);
+    });
+    for (const list of debitsByDoc.values()) list.sort((i, j) => fileOrder(debits[i], debits[j]));
+
+    const alloc: { ci: number; take: number }[][] = debits.map(() => []);
+    const returnIdx = credits
+      .map((c, i) => i)
+      .filter((i) => isSalesReturn(credits[i]) && refKey(credits[i].saleReturnRef))
+      .sort((i, j) => fileOrder(credits[i], credits[j]));
+    for (const ci of returnIdx) {
+      const c = credits[ci];
+      const idxs = debitsByDoc.get(refKey(c.saleReturnRef));
+      if (!idxs) {
+        warnings.push(
+          `Customer ${custNo}, row ${c.rowNo} (${c.docType} ${c.docNo}): invoice reference ${c.saleReturnRef} not found in debits; adjusted by normal rule.`
+        );
+        continue;
+      }
+      for (const di of idxs) {
+        if (credLeft[ci] === 0) break;
+        if (debLeft[di] === 0) continue;
+        const take = Math.min(debLeft[di], credLeft[ci]);
+        alloc[di].push({ ci, take });
+        debLeft[di] -= take;
+        credLeft[ci] -= take;
+      }
+    }
 
     const debitBase = (d: RawRow) => ({
       customerNo: d.customerNo,
@@ -93,6 +145,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       creditPostingDate: null,
       creditDocNo: "",
       creditDocType: "",
+      saleReturnRef: "",
       creditRefDate: null,
       creditBaseLine: null,
       creditAmount: null,
@@ -100,15 +153,16 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       knockOff: null,
     };
 
-    for (const d of debits) {
+    // ---- Phase 2: per debit -> its reserved sales return allocations, then the normal credit sequence ----
+    let cp = 0; // pointer for the normal sequence
+    for (let di = 0; di < debits.length; di++) {
+      const d = debits[di];
       const total = cents(d.debit);
-      let remaining = total;
       let first = true;
 
-      while (remaining > 0 && ci < credits.length) {
+      const emit = (ci: number, take: number) => {
         const c = credits[ci];
-        const take = Math.min(remaining, credLeft[ci]);
-        out.push({
+        const row: OutRow = {
           ...debitBase(d),
           debitAmount: first ? money(total) : null,
           debitFlag: null,
@@ -116,30 +170,55 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
           creditPostingDate: c.postingDate,
           creditDocNo: c.docNo,
           creditDocType: c.docType,
+          saleReturnRef: shownRef(c), // repeated on every row of this sales return credit
           creditRefDate: c.referenceDate,
           creditBaseLine: c.baseLineDate,
-          creditAmount: credShown[ci] ? null : money(cents(c.credit)),
+          creditAmount: null, // filled afterwards on the row with the largest knock-off of this credit
           knockOff: money(take),
-        });
-        credShown[ci] = true;
+        };
+        out.push(row);
+        emitted.push({ row, ci, take });
         first = false;
-        remaining -= take;
-        credLeft[ci] -= take;
         knocked += take;
-        if (credLeft[ci] === 0) ci++;
+      };
+
+      // 2a. invoice-matched sales returns (already reserved in phase 1)
+      for (const a of alloc[di]) emit(a.ci, a.take);
+
+      // 2b. normal rule for whatever is still open on this debit
+      let remaining = debLeft[di];
+      while (remaining > 0 && cp < credits.length) {
+        if (credLeft[cp] === 0) {
+          cp++;
+          continue;
+        }
+        const take = Math.min(remaining, credLeft[cp]);
+        emit(cp, take);
+        remaining -= take;
+        credLeft[cp] -= take;
+        if (credLeft[cp] === 0) cp++;
       }
 
       if (remaining > 0) {
-        out.push({ ...debitBase(d), debitAmount: money(remaining), debitFlag: "Unadjusted Debit", ...blankCredit });
+        out.push({ ...debitBase(d), debitAmount: first ? money(total) : money(remaining), debitFlag: "Unadjusted Debit", ...blankCredit });
         carried += remaining;
         carryDebits.push({ ...d, debit: money(remaining), credit: 0, source: "opening" });
       }
     }
 
-    // credits that found no debit to adjust against
+    // show each credit's full amount once: on the row where the largest part of it is knocked off
+    const biggest = new Map<number, { row: OutRow; take: number }>();
+    for (const e of emitted) {
+      const cur = biggest.get(e.ci);
+      if (!cur || e.take > cur.take) biggest.set(e.ci, { row: e.row, take: e.take });
+    }
+    for (const [ci, b] of biggest) b.row.creditAmount = money(cents(credits[ci].credit));
+
+    // credits (or what is left of them) that found no debit to adjust against
     let unadjusted = 0;
     const carryCredits: RawRow[] = [];
-    for (; ci < credits.length; ci++) {
+    for (let ci = 0; ci < credits.length; ci++) {
+      if (credLeft[ci] === 0) continue;
       const c = credits[ci];
       out.push({
         customerNo: c.customerNo,
@@ -159,6 +238,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         creditPostingDate: c.postingDate,
         creditDocNo: c.docNo,
         creditDocType: c.docType,
+        saleReturnRef: shownRef(c),
         creditRefDate: c.referenceDate,
         creditBaseLine: c.baseLineDate,
         creditAmount: money(credLeft[ci]),
@@ -166,6 +246,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         source: lab(c),
       });
       unadjusted += credLeft[ci];
+      // reference is kept (spread) so a leftover return can still match its invoice in a later run
       carryCredits.push({ ...c, debit: 0, credit: money(credLeft[ci]), source: "opening" });
     }
 
