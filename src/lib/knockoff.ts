@@ -105,6 +105,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
     for (const list of debitsByDoc.values()) list.sort((i, j) => fileOrder(debits[i], debits[j]));
 
     const alloc: { ci: number; take: number }[][] = debits.map(() => []);
+    const invoiceMatched = new Set<number>(); // sales return credits actually knocked off against their invoice
     const returnIdx = credits
       .map((c, i) => i)
       .filter((i) => isSalesReturn(credits[i]) && refKey(credits[i].saleReturnRef))
@@ -123,6 +124,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         if (debLeft[di] === 0) continue;
         const take = Math.min(debLeft[di], credLeft[ci]);
         alloc[di].push({ ci, take });
+        invoiceMatched.add(ci);
         debLeft[di] -= take;
         credLeft[ci] -= take;
       }
@@ -176,8 +178,9 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
           saleReturnRef: shownRef(c), // repeated on every row of this sales return credit
           creditRefDate: c.referenceDate,
           creditBaseLine: c.baseLineDate,
-          // normal credits: full amount on their first knock-off row; sales returns: set afterwards on the largest knock-off row
-          creditAmount: isSalesReturn(c) || credShown[ci] ? null : money(cents(c.credit)),
+          // normal credits (and sales returns whose invoice was not found): full amount on the first knock-off row;
+          // sales returns knocked off against their invoice: set afterwards on the largest knock-off row
+          creditAmount: invoiceMatched.has(ci) || credShown[ci] ? null : money(cents(c.credit)),
           knockOff: money(take),
         };
         out.push(row);
@@ -211,10 +214,10 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       }
     }
 
-    // Credit Note Sales Return only: show the full credit amount once, on the row where the largest part of it is knocked off
+    // Credit Note Sales Return that was matched with its invoice: show the full credit amount once, on the row where the largest part of it is knocked off
     const biggest = new Map<number, { row: OutRow; take: number }>();
     for (const e of emitted) {
-      if (!isSalesReturn(credits[e.ci])) continue;
+      if (!invoiceMatched.has(e.ci)) continue;
       const cur = biggest.get(e.ci);
       if (!cur || e.take > cur.take) biggest.set(e.ci, { row: e.row, take: e.take });
     }

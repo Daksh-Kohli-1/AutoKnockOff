@@ -42,12 +42,12 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
     { header: "BASE LINE DATE", width: 15, fmt: D }, // 18
     { header: "Sale return invoice reference", width: 20 }, // 19 (new, between BASE LINE DATE and Credit Amount)
     { header: "Credit Amount", width: 16, fmt: M }, // 20
-    { header: "Unadjusted Credit", width: 18 }, // 21
-    { header: "Knock off Amt", width: 16, fmt: M }, // 22
+    { header: "Knock off Amt", width: 16, fmt: M }, // 21
+    { header: "Unadjusted Credit", width: 18 }, // 22
     { header: "Source", width: 14 }, // 23
   ];
   const COL_DEBIT_FLAG = 13;
-  const COL_CREDIT_FLAG = 21;
+  const COL_CREDIT_FLAG = 22;
   ws.columns = cols.map((c) => ({ width: c.width }));
   styleHeader(ws.addRow(cols.map((c) => c.header)));
 
@@ -74,8 +74,8 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       asDate(r.creditBaseLine),
       r.isTotal ? "Total" : asNumOrText(r.saleReturnRef),
       r.creditAmount,
-      r.creditFlag,
       r.knockOff,
+      r.creditFlag,
       r.source || null,
     ]);
     row.eachCell({ includeEmpty: true }, (cell, c) => {
@@ -88,7 +88,7 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       // closing row of the party: ID + name + the word Total + both totals, highlighted in yellow
       const YELLOW = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFF00" } };
       for (const c of [1, 2]) row.getCell(c).font = { name: FONT, size: 10, bold: true };
-      for (const c of [19, 20, 22]) {
+      for (const c of [19, 20, 21]) {
         const cell = row.getCell(c);
         cell.fill = YELLOW;
         cell.font = { name: FONT, size: 10, bold: true, color: { argb: "FF000000" } };

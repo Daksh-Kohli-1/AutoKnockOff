@@ -463,7 +463,7 @@ export default function Home() {
                     <th>Product</th><th>Remark 2</th><th>Remark</th><th>Terms</th><th>Overdue date</th><th>Debit Amount</th><th>Unadjusted Debit</th>
                     <th>Posting Date (Cr)</th><th>Doc No.</th><th>Doc Type</th><th>Ref. Date</th><th>Base Line</th>
                     <th>Sale return invoice reference</th>
-                    <th>Credit Amount</th><th>Unadjusted Credit</th><th>Knock off Amt</th><th>Source</th>
+                    <th>Credit Amount</th><th>Knock off Amt</th><th>Unadjusted Credit</th><th>Source</th>
                   </tr></thead>
                   <tbody>
                     {shown.map((r, i) => (
@@ -480,7 +480,7 @@ export default function Home() {
                         <td>{fd(r.creditPostingDate)}</td><td>{r.creditDocNo}</td><td>{r.creditDocType}</td>
                         <td>{fd(r.creditRefDate)}</td><td>{fd(r.creditBaseLine)}</td>
                         <td className={r.isTotal ? "yl" : ""}>{r.isTotal ? "Total" : r.saleReturnRef ? <span className="ko-pill">{r.saleReturnRef}</span> : null}</td>
-                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.creditAmount)}</td><td className="ua">{r.creditFlag}</td><td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.knockOff)}</td>
+                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.creditAmount)}</td><td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.knockOff)}</td><td className="ua">{r.creditFlag}</td>
                         <td>{r.source}</td>
                       </tr>
                     ))}
