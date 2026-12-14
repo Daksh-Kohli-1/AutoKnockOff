@@ -83,6 +83,7 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
     );
 
     const credLeft = credits.map((c) => cents(c.credit));
+    const credShown = credits.map(() => false);
     const emitted: { row: OutRow; ci: number; take: number }[] = []; // every knock-off row of this customer
     const debLeft = debits.map((d) => cents(d.debit));
     let knocked = 0;
@@ -173,10 +174,12 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
           saleReturnRef: shownRef(c), // repeated on every row of this sales return credit
           creditRefDate: c.referenceDate,
           creditBaseLine: c.baseLineDate,
-          creditAmount: null, // filled afterwards on the row with the largest knock-off of this credit
+          // normal credits: full amount on their first knock-off row; sales returns: set afterwards on the largest knock-off row
+          creditAmount: isSalesReturn(c) || credShown[ci] ? null : money(cents(c.credit)),
           knockOff: money(take),
         };
         out.push(row);
+        credShown[ci] = true;
         emitted.push({ row, ci, take });
         first = false;
         knocked += take;
@@ -206,9 +209,10 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       }
     }
 
-    // show each credit's full amount once: on the row where the largest part of it is knocked off
+    // Credit Note Sales Return only: show the full credit amount once, on the row where the largest part of it is knocked off
     const biggest = new Map<number, { row: OutRow; take: number }>();
     for (const e of emitted) {
+      if (!isSalesReturn(credits[e.ci])) continue;
       const cur = biggest.get(e.ci);
       if (!cur || e.take > cur.take) biggest.set(e.ci, { row: e.row, take: e.take });
     }
