@@ -72,11 +72,11 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       r.creditDocType || null,
       asDate(r.creditRefDate),
       asDate(r.creditBaseLine),
-      asNumOrText(r.saleReturnRef),
+      r.isTotal ? "Total" : asNumOrText(r.saleReturnRef),
       r.creditAmount,
       r.creditFlag,
       r.knockOff,
-      r.source,
+      r.source || null,
     ]);
     row.eachCell({ includeEmpty: true }, (cell, c) => {
       cell.font = { name: FONT, size: 10 };
@@ -84,6 +84,18 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
       if (f) cell.numFmt = f;
       if (r.customerNo !== prevCust) cell.border = { top: { style: "medium", color: { argb: NAVY } } };
     });
+    if (r.isTotal) {
+      // closing row of the party: ID + name + the word Total + both totals, highlighted in yellow
+      const YELLOW = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFF00" } };
+      for (const c of [1, 2]) row.getCell(c).font = { name: FONT, size: 10, bold: true };
+      for (const c of [19, 20, 22]) {
+        const cell = row.getCell(c);
+        cell.fill = YELLOW;
+        cell.font = { name: FONT, size: 10, bold: true, color: { argb: "FF000000" } };
+        cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
+      }
+      row.getCell(19).alignment = { horizontal: "center" };
+    }
     if (r.debitFlag) row.getCell(COL_DEBIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FFC00000" } };
     if (r.creditFlag) row.getCell(COL_CREDIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FF7F6000" } };
     prevCust = r.customerNo;

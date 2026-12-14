@@ -469,7 +469,7 @@ export default function Home() {
                     {shown.map((r, i) => (
                       <tr
                         key={i}
-                        className={i === 0 || shown[i - 1].customerNo !== r.customerNo ? "first" : ""}
+                        className={(i === 0 || shown[i - 1].customerNo !== r.customerNo ? "first" : "") + (r.isTotal ? " tot" : "")}
                         style={{ ["--i" as string]: Math.min(i, 30) } as CSSProperties}
                       >
                         <td>{r.customerNo}</td><td>{r.customerName}</td><td>{fd(r.debitPostingDate)}</td>
@@ -479,8 +479,8 @@ export default function Home() {
                         <td className="cf">{r.debitFlag}</td>
                         <td>{fd(r.creditPostingDate)}</td><td>{r.creditDocNo}</td><td>{r.creditDocType}</td>
                         <td>{fd(r.creditRefDate)}</td><td>{fd(r.creditBaseLine)}</td>
-                        <td>{r.saleReturnRef ? <span className="ko-pill">{r.saleReturnRef}</span> : null}</td>
-                        <td className="n">{fmt(r.creditAmount)}</td><td className="ua">{r.creditFlag}</td><td className="n">{fmt(r.knockOff)}</td>
+                        <td className={r.isTotal ? "yl" : ""}>{r.isTotal ? "Total" : r.saleReturnRef ? <span className="ko-pill">{r.saleReturnRef}</span> : null}</td>
+                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.creditAmount)}</td><td className="ua">{r.creditFlag}</td><td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.knockOff)}</td>
                         <td>{r.source}</td>
                       </tr>
                     ))}
@@ -604,6 +604,9 @@ body{margin:0}
 .ko-root td.n{text-align:right;font-variant-numeric:tabular-nums}
 .ko-root td.cf{color:var(--bad);font-weight:700}
 .ko-root td.ua{color:var(--warn);font-weight:700}
+.ko-root tr.tot td{font-weight:800}
+.ko-root td.yl{background:#ffe600;color:#1a1400;text-align:center}
+.ko-root td.yl.n{text-align:right}
 .ko-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px;color:var(--text);
   background:color-mix(in srgb,var(--accent) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);animation:ko-pop .4s cubic-bezier(.2,.9,.3,1.4) both}
 

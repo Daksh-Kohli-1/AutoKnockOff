@@ -45,7 +45,8 @@ export interface OutRow {
   creditAmount: number | null;
   creditFlag: "Unadjusted Credit" | null; // credit left after all debits were adjusted
   knockOff: number | null;
-  source: "Opening B/F" | "Opening Balance" | "Current";
+  source: "Opening B/F" | "Opening Balance" | "Current" | "";
+  isTotal?: boolean; // closing "Total" row of a party (sum of Credit Amount and Knock off Amt)
 }
 
 export interface CustomerSummary {

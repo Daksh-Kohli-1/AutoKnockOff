@@ -154,6 +154,8 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       knockOff: null,
     };
 
+    const startIdx = out.length; // first output row of this customer (for the Total row)
+
     // ---- Phase 2: per debit -> its reserved sales return allocations, then the normal credit sequence ----
     let cp = 0; // pointer for the normal sequence
     for (let di = 0; di < debits.length; di++) {
@@ -245,13 +247,49 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         saleReturnRef: shownRef(c),
         creditRefDate: c.referenceDate,
         creditBaseLine: c.baseLineDate,
-        creditAmount: money(credLeft[ci]),
-        knockOff: null,
+        // untouched credit: full amount shown here; partly used credit: its full amount is already shown on its knock-off row
+        creditAmount: credShown[ci] ? null : money(credLeft[ci]),
+        knockOff: money(credLeft[ci]), // the unadjusted part counts in Knock off Amt so both columns total the same
         source: lab(c),
       });
       unadjusted += credLeft[ci];
       // reference is kept (spread) so a leftover return can still match its invoice in a later run
       carryCredits.push({ ...c, debit: 0, credit: money(credLeft[ci]), source: "opening" });
+    }
+
+    // closing Total row of the party: Credit Amount total must equal Knock off Amt total
+    const part = out.slice(startIdx);
+    if (part.length) {
+      const totCredit = part.reduce((s, r) => s + cents(r.creditAmount ?? 0), 0);
+      const totKnock = part.reduce((s, r) => s + cents(r.knockOff ?? 0), 0);
+      if (totCredit !== totKnock)
+        warnings.push(`Customer ${custNo}: Credit Amount total ${money(totCredit)} and Knock off Amt total ${money(totKnock)} do not match.`);
+      out.push({
+        customerNo: custNo,
+        customerName: custName,
+        debitPostingDate: null,
+        debitDocNo: "",
+        debitDocType: "",
+        debitBaseLine: null,
+        product: "",
+        remark2: "",
+        remark: "",
+        paymentTerms: "",
+        overdueDate: null,
+        debitAmount: null,
+        debitFlag: null,
+        creditPostingDate: null,
+        creditDocNo: "",
+        creditDocType: "",
+        saleReturnRef: "",
+        creditRefDate: null,
+        creditBaseLine: null,
+        creditAmount: money(totCredit),
+        creditFlag: null,
+        knockOff: money(totKnock),
+        source: "",
+        isTotal: true,
+      });
     }
 
     summary.push({
